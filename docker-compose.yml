@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # 1. Service chạy code PHP (Laravel)
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: laravel-app
+    restart: unless-stopped
+    working_dir: /var/www
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_DATABASE=laravel_db
+      - DB_USERNAME=user
+      - DB_PASSWORD=root
+    volumes:
+      - ./laravel-app:/var/www
+    depends_on:
+      - db
+    networks:
+      - laravel_network
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(0)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2. Service Server Web (Nginx)
+  nginx:
+    image: nginx:alpine
+    container_name: laravel-nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./laravel-app:/var/www
+      - ./docker/nginx:/etc/nginx/conf.d
+    depends_on:
+      - app
+    networks:
+      - laravel_network
+
+  # 3. Service Cơ sở dữ liệu (MySQL 8.0)
+  db:
+    image: mysql:8.0
+    container_name: laravel-db
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: laravel_db
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: user
+      MYSQL_PASSWORD: root
+    ports:
+      - "3307:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks:
+      - laravel_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  laravel_network:
+    driver: bridge
+
+volumes:
+  dbdata:
